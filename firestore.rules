@@ -1,0 +1,490 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---- Primitive Helpers ----
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'jamzjumz21@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isAuthorizedMember() {
+      return isVerifiedUser() && (
+        isAdmin() ||
+        exists(/databases/$(database)/documents/authorized_users/$(request.auth.uid))
+      );
+    }
+
+    function isValidBoundedString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidStringList(arr, maxSize) {
+      return arr is list && arr.size() <= maxSize && (arr.size() == 0 || (arr[0] is string && arr[0].size() <= 200));
+    }
+
+    // ---- Entity Validation Blueprints ----
+    function isValidAuthorizedUser(data) {
+      return data.keys().hasAll(['uid', 'memberId', 'role', 'displayName', 'approvedBy', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'memberId', 'role', 'displayName', 'approvedBy', 'createdAt'])
+        && isValidId(data.uid)
+        && isValidBoundedString(data.memberId, 0, 128)
+        && data.role in ['kepala_tim', 'anggota_tim']
+        && isValidBoundedString(data.displayName, 1, 120)
+        && isValidId(data.approvedBy)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAccessRequest(data) {
+      return data.keys().hasAll(['uid', 'nama', 'email', 'catatan', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'nama', 'email', 'catatan', 'status', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && isValidBoundedString(data.nama, 1, 120)
+        && isValidBoundedString(data.email, 3, 160)
+        && isValidBoundedString(data.catatan, 0, 300)
+        && data.status in ['pending', 'approved', 'rejected']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTeamMember(data) {
+      return data.keys().hasAll(['workspaceId', 'nama', 'jabatan', 'bidang', 'role', 'aktif', 'linkedUid', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['workspaceId', 'nama', 'jabatan', 'bidang', 'role', 'aktif', 'linkedUid', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.workspaceId == 'perumahan'
+        && isValidBoundedString(data.nama, 1, 120)
+        && isValidBoundedString(data.jabatan, 1, 150)
+        && isValidBoundedString(data.bidang, 0, 120)
+        && data.role in ['kepala_tim', 'anggota_tim']
+        && data.aktif is bool
+        && isValidBoundedString(data.linkedUid, 0, 128)
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTeamMemberPrivate(data) {
+      return data.keys().hasAll(['nip', 'email', 'telepon', 'linkedUid', 'updatedAt'])
+        && data.keys().hasOnly(['nip', 'email', 'telepon', 'linkedUid', 'updatedAt'])
+        && isValidBoundedString(data.nip, 0, 40)
+        && isValidBoundedString(data.email, 0, 160)
+        && isValidBoundedString(data.telepon, 0, 30)
+        && isValidBoundedString(data.linkedUid, 0, 128)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMasterUrusan(data) {
+      return data.keys().hasAll(['workspaceId', 'kode', 'nama', 'deskripsi', 'aktif', 'urutan', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['workspaceId', 'kode', 'nama', 'deskripsi', 'aktif', 'urutan', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.workspaceId == 'perumahan'
+        && isValidBoundedString(data.kode, 1, 24)
+        && isValidBoundedString(data.nama, 1, 160)
+        && isValidBoundedString(data.deskripsi, 0, 600)
+        && data.aktif is bool
+        && data.urutan is number && data.urutan >= 0 && data.urutan <= 999
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMasterBerkas(data) {
+      return data.keys().hasAll(['workspaceId', 'kode', 'nama', 'kategori', 'deskripsi', 'items', 'aktif', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['workspaceId', 'kode', 'nama', 'kategori', 'deskripsi', 'items', 'aktif', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.workspaceId == 'perumahan'
+        && isValidBoundedString(data.kode, 1, 30)
+        && isValidBoundedString(data.nama, 1, 160)
+        && data.kategori in ['masuk', 'keluar', 'keduanya']
+        && isValidBoundedString(data.deskripsi, 0, 500)
+        && isValidStringList(data.items, 15)
+        && data.aktif is bool
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSurat(data) {
+      return data.keys().hasAll([
+          'workspaceId', 'jenis', 'nomorAgenda', 'nomorSurat', 'tanggalSurat', 'tanggalAgenda',
+          'pihakTerkait', 'perihal', 'urusanId', 'klasifikasiId', 'sifat', 'status',
+          'disposisi', 'picMemberId', 'picUid', 'itemDipilih', 'itemSelesai', 'catatan',
+          'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'workspaceId', 'jenis', 'nomorAgenda', 'nomorSurat', 'tanggalSurat', 'tanggalAgenda',
+          'pihakTerkait', 'perihal', 'urusanId', 'klasifikasiId', 'sifat', 'status',
+          'disposisi', 'picMemberId', 'picUid', 'itemDipilih', 'itemSelesai', 'catatan',
+          'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.workspaceId == 'perumahan'
+        && data.jenis in ['masuk', 'keluar']
+        && isValidBoundedString(data.nomorAgenda, 1, 60)
+        && isValidBoundedString(data.nomorSurat, 1, 120)
+        && isValidBoundedString(data.tanggalSurat, 1, 20)
+        && isValidBoundedString(data.tanggalAgenda, 1, 20)
+        && isValidBoundedString(data.pihakTerkait, 1, 200)
+        && isValidBoundedString(data.perihal, 1, 350)
+        && isValidId(data.urusanId)
+        && isValidId(data.klasifikasiId)
+        && data.sifat in ['biasa', 'penting', 'segera', 'rahasia']
+        && data.status in ['diterima', 'disposisi', 'proses', 'selesai', 'arsip']
+        && isValidBoundedString(data.disposisi, 0, 1000)
+        && isValidBoundedString(data.picMemberId, 0, 128)
+        && isValidBoundedString(data.picUid, 0, 128)
+        && isValidStringList(data.itemDipilih, 15)
+        && isValidStringList(data.itemSelesai, 15)
+        && isValidBoundedString(data.catatan, 0, 1500)
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPekerjaan(data) {
+      return data.keys().hasAll([
+          'workspaceId', 'kode', 'judul', 'urusanId', 'suratId', 'picMemberId', 'picUid',
+          'lokasi', 'deskripsi', 'prioritas', 'status', 'progres', 'tanggalMulai', 'tenggat',
+          'catatan', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'workspaceId', 'kode', 'judul', 'urusanId', 'suratId', 'picMemberId', 'picUid',
+          'lokasi', 'deskripsi', 'prioritas', 'status', 'progres', 'tanggalMulai', 'tenggat',
+          'catatan', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.workspaceId == 'perumahan'
+        && isValidBoundedString(data.kode, 1, 40)
+        && isValidBoundedString(data.judul, 1, 200)
+        && isValidId(data.urusanId)
+        && isValidBoundedString(data.suratId, 0, 128)
+        && isValidId(data.picMemberId)
+        && isValidBoundedString(data.picUid, 0, 128)
+        && isValidBoundedString(data.lokasi, 0, 200)
+        && isValidBoundedString(data.deskripsi, 0, 1500)
+        && data.prioritas in ['rendah', 'sedang', 'tinggi']
+        && data.status in ['belum_mulai', 'berjalan', 'review', 'selesai', 'tertunda']
+        && data.progres is number && data.progres >= 0 && data.progres <= 100
+        && isValidBoundedString(data.tanggalMulai, 1, 20)
+        && isValidBoundedString(data.tenggat, 1, 20)
+        && isValidBoundedString(data.catatan, 0, 1500)
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLogProgres(data) {
+      return data.keys().hasAll(['catatan', 'progres', 'status', 'authorUid', 'authorNama', 'createdAt'])
+        && data.keys().hasOnly(['catatan', 'progres', 'status', 'authorUid', 'authorNama', 'createdAt'])
+        && isValidBoundedString(data.catatan, 1, 600)
+        && data.progres is number && data.progres >= 0 && data.progres <= 100
+        && data.status in ['belum_mulai', 'berjalan', 'review', 'selesai', 'tertunda']
+        && isValidId(data.authorUid)
+        && isValidBoundedString(data.authorNama, 1, 120)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAgencySettings(data) {
+      return data.keys().hasAll([
+          'workspaceId', 'namaInstansiInduk', 'namaDinas', 'namaTim', 'alamat',
+          'teleponEmail', 'kota', 'namaKepalaTim', 'nipKepalaTim', 'jabatanKepalaTim',
+          'updatedBy', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'workspaceId', 'namaInstansiInduk', 'namaDinas', 'namaTim', 'alamat',
+          'teleponEmail', 'kota', 'namaKepalaTim', 'nipKepalaTim', 'jabatanKepalaTim',
+          'updatedBy', 'updatedAt'
+        ])
+        && data.workspaceId == 'perumahan'
+        && isValidBoundedString(data.namaInstansiInduk, 1, 160)
+        && isValidBoundedString(data.namaDinas, 1, 200)
+        && isValidBoundedString(data.namaTim, 1, 160)
+        && isValidBoundedString(data.alamat, 0, 260)
+        && isValidBoundedString(data.teleponEmail, 0, 160)
+        && isValidBoundedString(data.kota, 1, 80)
+        && isValidBoundedString(data.namaKepalaTim, 1, 150)
+        && isValidBoundedString(data.nipKepalaTim, 0, 40)
+        && isValidBoundedString(data.jabatanKepalaTim, 1, 150)
+        && isValidId(data.updatedBy)
+        && data.updatedAt is timestamp;
+    }
+
+    // ---- Admins (only readable by self/admin, never writable from client) ----
+    match /admins/{uid} {
+      allow get: if isVerifiedUser() && isValidId(uid) && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+      allow write: if false;
+    }
+
+    // ---- Authorized Users ----
+    match /authorized_users/{uid} {
+      allow get: if isVerifiedUser() && isValidId(uid) && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isVerifiedUser() && isValidId(uid)
+        && isValidAuthorizedUser(incoming())
+        && incoming().uid == uid
+        && incoming().approvedBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && isAdmin();
+      allow update: if isVerifiedUser() && isValidId(uid)
+        && isValidAuthorizedUser(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['memberId', 'role', 'displayName', 'approvedBy'])
+        && isAdmin();
+      allow delete: if isAdmin() && isValidId(uid);
+    }
+
+    // ---- Access Requests (PII protected: owner or admin only) ----
+    match /access_requests/{uid} {
+      allow get: if isVerifiedUser() && isValidId(uid) && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isVerifiedUser() && isValidId(uid)
+        && isValidAccessRequest(incoming())
+        && request.auth.uid == uid
+        && incoming().uid == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() && isValidId(uid)
+        && isValidAccessRequest(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+          (request.auth.uid == uid
+            && existing().status == 'pending'
+            && incoming().status == 'pending'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['nama', 'catatan', 'updatedAt']))
+        );
+      allow delete: if isAdmin() && isValidId(uid);
+    }
+
+    // ---- Team Members (Non-PII profile) ----
+    match /team_members/{memberId} {
+      allow get: if isValidId(memberId) && isAuthorizedMember() && (resource == null || existing().workspaceId == 'perumahan');
+      allow list: if resource.data.workspaceId == 'perumahan' && isAuthorizedMember();
+      allow create: if isVerifiedUser() && isValidId(memberId)
+        && isValidTeamMember(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow update: if isVerifiedUser() && isValidId(memberId)
+        && isValidTeamMember(incoming())
+        && incoming().workspaceId == existing().workspaceId
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['nama', 'jabatan', 'bidang', 'role', 'aktif', 'linkedUid', 'updatedAt'])
+        && isAdmin();
+      allow delete: if isAdmin() && isValidId(memberId);
+
+      // Subcollection PII (NIP, email, telepon)
+      match /private/{docId} {
+        allow get: if isVerifiedUser() && isValidId(memberId) && isValidId(docId)
+          && docId == 'contact'
+          && (resource == null ? isAdmin() : (isAdmin() || existing().linkedUid == request.auth.uid));
+        allow list: if isAdmin();
+        allow create: if isVerifiedUser() && isValidId(memberId) && isValidId(docId)
+          && docId == 'contact'
+          && isValidTeamMemberPrivate(incoming())
+          && incoming().updatedAt == request.time
+          && isAdmin()
+          && (exists(/databases/$(database)/documents/team_members/$(memberId))
+              || existsAfter(/databases/$(database)/documents/team_members/$(memberId)));
+        allow update: if isVerifiedUser() && isValidId(memberId) && isValidId(docId)
+          && docId == 'contact'
+          && isValidTeamMemberPrivate(incoming())
+          && incoming().updatedAt == request.time
+          && (
+            (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['nip', 'email', 'telepon', 'linkedUid', 'updatedAt'])) ||
+            (existing().linkedUid == request.auth.uid
+              && incoming().linkedUid == existing().linkedUid
+              && incoming().nip == existing().nip
+              && incoming().email == existing().email
+              && incoming().diff(existing()).affectedKeys().hasOnly(['telepon', 'updatedAt']))
+          );
+        allow delete: if isAdmin() && isValidId(memberId) && isValidId(docId);
+      }
+    }
+
+    // ---- Master Urusan ----
+    match /urusan/{urusanId} {
+      allow get: if isValidId(urusanId) && isAuthorizedMember() && (resource == null || existing().workspaceId == 'perumahan');
+      allow list: if resource.data.workspaceId == 'perumahan' && isAuthorizedMember();
+      allow create: if isVerifiedUser() && isValidId(urusanId)
+        && isValidMasterUrusan(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow update: if isVerifiedUser() && isValidId(urusanId)
+        && isValidMasterUrusan(incoming())
+        && incoming().workspaceId == existing().workspaceId
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['kode', 'nama', 'deskripsi', 'aktif', 'urutan', 'updatedAt'])
+        && isAdmin();
+      allow delete: if isAdmin() && isValidId(urusanId);
+    }
+
+    // ---- Master Klasifikasi Berkas ----
+    match /klasifikasi_berkas/{klasifikasiId} {
+      allow get: if isValidId(klasifikasiId) && isAuthorizedMember() && (resource == null || existing().workspaceId == 'perumahan');
+      allow list: if resource.data.workspaceId == 'perumahan' && isAuthorizedMember();
+      allow create: if isVerifiedUser() && isValidId(klasifikasiId)
+        && isValidMasterBerkas(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow update: if isVerifiedUser() && isValidId(klasifikasiId)
+        && isValidMasterBerkas(incoming())
+        && incoming().workspaceId == existing().workspaceId
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['kode', 'nama', 'kategori', 'deskripsi', 'items', 'aktif', 'updatedAt'])
+        && isAdmin();
+      allow delete: if isAdmin() && isValidId(klasifikasiId);
+    }
+
+    // ---- Administrasi Surat Masuk & Keluar ----
+    match /surat/{suratId} {
+      allow get: if isValidId(suratId) && isAuthorizedMember() && (resource == null || existing().workspaceId == 'perumahan');
+      allow list: if resource.data.workspaceId == 'perumahan' && isAuthorizedMember();
+      allow create: if isVerifiedUser() && isValidId(suratId)
+        && isValidSurat(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAuthorizedMember()
+        && exists(/databases/$(database)/documents/urusan/$(incoming().urusanId))
+        && exists(/databases/$(database)/documents/klasifikasi_berkas/$(incoming().klasifikasiId));
+      allow update: if isVerifiedUser() && isValidId(suratId)
+        && isValidSurat(incoming())
+        && incoming().workspaceId == existing().workspaceId
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'jenis', 'nomorAgenda', 'nomorSurat', 'tanggalSurat', 'tanggalAgenda',
+              'pihakTerkait', 'perihal', 'urusanId', 'klasifikasiId', 'sifat', 'status',
+              'disposisi', 'picMemberId', 'picUid', 'itemDipilih', 'itemSelesai', 'catatan', 'updatedAt'
+            ])
+            && exists(/databases/$(database)/documents/urusan/$(incoming().urusanId))
+            && exists(/databases/$(database)/documents/klasifikasi_berkas/$(incoming().klasifikasiId))) ||
+          (isAuthorizedMember()
+            && existing().status != 'arsip'
+            && (existing().picUid == request.auth.uid || existing().createdBy == request.auth.uid)
+            && incoming().status != 'arsip'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'itemSelesai', 'catatan', 'updatedAt']))
+        );
+      allow delete: if isAdmin() && isValidId(suratId);
+    }
+
+    // ---- Progres Pekerjaan ----
+    match /pekerjaan/{pekerjaanId} {
+      allow get: if isValidId(pekerjaanId) && isAuthorizedMember() && (resource == null || existing().workspaceId == 'perumahan');
+      allow list: if resource.data.workspaceId == 'perumahan' && isAuthorizedMember();
+      allow create: if isVerifiedUser() && isValidId(pekerjaanId)
+        && isValidPekerjaan(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin()
+        && exists(/databases/$(database)/documents/urusan/$(incoming().urusanId))
+        && exists(/databases/$(database)/documents/team_members/$(incoming().picMemberId));
+      allow update: if isVerifiedUser() && isValidId(pekerjaanId)
+        && isValidPekerjaan(incoming())
+        && incoming().workspaceId == existing().workspaceId
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'kode', 'judul', 'urusanId', 'suratId', 'picMemberId', 'picUid',
+              'lokasi', 'deskripsi', 'prioritas', 'status', 'progres',
+              'tanggalMulai', 'tenggat', 'catatan', 'updatedAt'
+            ])
+            && exists(/databases/$(database)/documents/urusan/$(incoming().urusanId))
+            && exists(/databases/$(database)/documents/team_members/$(incoming().picMemberId))) ||
+          (isAuthorizedMember()
+            && existing().status != 'selesai'
+            && existing().picUid == request.auth.uid
+            && incoming().status in ['belum_mulai', 'berjalan', 'review', 'tertunda']
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'progres', 'catatan', 'updatedAt']))
+        );
+      allow delete: if isAdmin() && isValidId(pekerjaanId);
+
+      // Subcollection Log Progres Pekerjaan
+      match /log_progres/{logId} {
+        allow get: if isValidId(pekerjaanId) && isValidId(logId) && isAuthorizedMember();
+        allow list: if isValidId(pekerjaanId) && isAuthorizedMember();
+        allow create: if isVerifiedUser() && isValidId(pekerjaanId) && isValidId(logId)
+          && isValidLogProgres(incoming())
+          && incoming().authorUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/pekerjaan/$(pekerjaanId))
+          && (
+            isAdmin() ||
+            (isAuthorizedMember()
+              && get(/databases/$(database)/documents/pekerjaan/$(pekerjaanId)).data.picUid == request.auth.uid)
+          );
+        allow update: if false;
+        allow delete: if isAdmin() && isValidId(pekerjaanId) && isValidId(logId);
+      }
+    }
+
+    // ---- Agency Settings (Kop Surat & Penanda Tangan) ----
+    match /agency_settings/{docId} {
+      allow get: if isValidId(docId) && docId == 'profile' && isAuthorizedMember() && (resource == null || existing().workspaceId == 'perumahan');
+      allow list: if false;
+      allow create: if isVerifiedUser() && isValidId(docId) && docId == 'profile'
+        && isValidAgencySettings(incoming())
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow update: if isVerifiedUser() && isValidId(docId) && docId == 'profile'
+        && isValidAgencySettings(incoming())
+        && incoming().workspaceId == existing().workspaceId
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'namaInstansiInduk', 'namaDinas', 'namaTim', 'alamat',
+          'teleponEmail', 'kota', 'namaKepalaTim', 'nipKepalaTim', 'jabatanKepalaTim',
+          'updatedBy', 'updatedAt'
+        ])
+        && isAdmin();
+      allow delete: if false;
+    }
+  }
+}

@@ -1,0 +1,245 @@
+{
+  "entities": {
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Pengguna dengan hak akses Kepala Tim (Admin) di sistem pengelolaan perumahan.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "role": { "type": "string", "enum": ["kepala_tim"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "role", "createdAt"]
+    },
+    "AuthorizedUser": {
+      "title": "AuthorizedUser",
+      "description": "Pengguna terverifikasi yang disetujui mengakses ruang kerja tim.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "memberId": { "type": "string", "maxLength": 128 },
+        "role": { "type": "string", "enum": ["kepala_tim", "anggota_tim"] },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "approvedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "memberId", "role", "displayName", "approvedBy", "createdAt"]
+    },
+    "AccessRequest": {
+      "title": "AccessRequest",
+      "description": "Permohonan akses login dari anggota tim baru.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "nama": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 160 },
+        "catatan": { "type": "string", "maxLength": 300 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "nama", "email", "catatan", "status", "createdAt", "updatedAt"]
+    },
+    "TeamMember": {
+      "title": "TeamMember",
+      "description": "Profil publik-internal anggota tim tanpa informasi PII sensitif.",
+      "type": "object",
+      "properties": {
+        "workspaceId": { "type": "string", "enum": ["perumahan"] },
+        "nama": { "type": "string", "maxLength": 120 },
+        "jabatan": { "type": "string", "maxLength": 150 },
+        "bidang": { "type": "string", "maxLength": 120 },
+        "role": { "type": "string", "enum": ["kepala_tim", "anggota_tim"] },
+        "aktif": { "type": "boolean" },
+        "linkedUid": { "type": "string", "maxLength": 128 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["workspaceId", "nama", "jabatan", "bidang", "role", "aktif", "linkedUid", "createdBy", "createdAt", "updatedAt"]
+    },
+    "TeamMemberPrivate": {
+      "title": "TeamMemberPrivate",
+      "description": "Data kontak dan kepegawaian (PII) anggota tim yang diisolasi.",
+      "type": "object",
+      "properties": {
+        "nip": { "type": "string", "maxLength": 40 },
+        "email": { "type": "string", "maxLength": 160 },
+        "telepon": { "type": "string", "maxLength": 30 },
+        "linkedUid": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["nip", "email", "telepon", "linkedUid", "updatedAt"]
+    },
+    "MasterUrusan": {
+      "title": "MasterUrusan",
+      "description": "Klasifikasi tugas dan fungsi (urusan) pengelolaan perumahan.",
+      "type": "object",
+      "properties": {
+        "workspaceId": { "type": "string", "enum": ["perumahan"] },
+        "kode": { "type": "string", "maxLength": 24 },
+        "nama": { "type": "string", "maxLength": 160 },
+        "deskripsi": { "type": "string", "maxLength": 600 },
+        "aktif": { "type": "boolean" },
+        "urutan": { "type": "number" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["workspaceId", "kode", "nama", "deskripsi", "aktif", "urutan", "createdBy", "createdAt", "updatedAt"]
+    },
+    "MasterBerkas": {
+      "title": "MasterBerkas",
+      "description": "Klasifikasi berkas dan item kelengkapan surat masuk maupun keluar.",
+      "type": "object",
+      "properties": {
+        "workspaceId": { "type": "string", "enum": ["perumahan"] },
+        "kode": { "type": "string", "maxLength": 30 },
+        "nama": { "type": "string", "maxLength": 160 },
+        "kategori": { "type": "string", "enum": ["masuk", "keluar", "keduanya"] },
+        "deskripsi": { "type": "string", "maxLength": 500 },
+        "items": { "type": "array", "description": "Daftar item kelengkapan berkas (maks 15)." },
+        "aktif": { "type": "boolean" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["workspaceId", "kode", "nama", "kategori", "deskripsi", "items", "aktif", "createdBy", "createdAt", "updatedAt"]
+    },
+    "SuratBerkas": {
+      "title": "SuratBerkas",
+      "description": "Administrasi berkas surat masuk dan surat keluar beserta monitoring status & checklist item.",
+      "type": "object",
+      "properties": {
+        "workspaceId": { "type": "string", "enum": ["perumahan"] },
+        "jenis": { "type": "string", "enum": ["masuk", "keluar"] },
+        "nomorAgenda": { "type": "string", "maxLength": 60 },
+        "nomorSurat": { "type": "string", "maxLength": 120 },
+        "tanggalSurat": { "type": "string", "maxLength": 20 },
+        "tanggalAgenda": { "type": "string", "maxLength": 20 },
+        "pihakTerkait": { "type": "string", "maxLength": 200 },
+        "perihal": { "type": "string", "maxLength": 350 },
+        "urusanId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "klasifikasiId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sifat": { "type": "string", "enum": ["biasa", "penting", "segera", "rahasia"] },
+        "status": { "type": "string", "enum": ["diterima", "disposisi", "proses", "selesai", "arsip"] },
+        "disposisi": { "type": "string", "maxLength": 1000 },
+        "picMemberId": { "type": "string", "maxLength": 128 },
+        "picUid": { "type": "string", "maxLength": 128 },
+        "itemDipilih": { "type": "array", "description": "Daftar item berkas terpilih (maks 15)." },
+        "itemSelesai": { "type": "array", "description": "Daftar item berkas yang sudah terpenuhi (maks 15)." },
+        "catatan": { "type": "string", "maxLength": 1500 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["workspaceId", "jenis", "nomorAgenda", "nomorSurat", "tanggalSurat", "tanggalAgenda", "pihakTerkait", "perihal", "urusanId", "klasifikasiId", "sifat", "status", "disposisi", "picMemberId", "picUid", "itemDipilih", "itemSelesai", "catatan", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Pekerjaan": {
+      "title": "Pekerjaan",
+      "description": "Progres pekerjaan tim yang di-assign kepada anggota tim dan dapat terkait dengan berkas surat.",
+      "type": "object",
+      "properties": {
+        "workspaceId": { "type": "string", "enum": ["perumahan"] },
+        "kode": { "type": "string", "maxLength": 40 },
+        "judul": { "type": "string", "maxLength": 200 },
+        "urusanId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "suratId": { "type": "string", "maxLength": 128 },
+        "picMemberId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "picUid": { "type": "string", "maxLength": 128 },
+        "lokasi": { "type": "string", "maxLength": 200 },
+        "deskripsi": { "type": "string", "maxLength": 1500 },
+        "prioritas": { "type": "string", "enum": ["rendah", "sedang", "tinggi"] },
+        "status": { "type": "string", "enum": ["belum_mulai", "berjalan", "review", "selesai", "tertunda"] },
+        "progres": { "type": "number" },
+        "tanggalMulai": { "type": "string", "maxLength": 20 },
+        "tenggat": { "type": "string", "maxLength": 20 },
+        "catatan": { "type": "string", "maxLength": 1500 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["workspaceId", "kode", "judul", "urusanId", "suratId", "picMemberId", "picUid", "lokasi", "deskripsi", "prioritas", "status", "progres", "tanggalMulai", "tenggat", "catatan", "createdBy", "createdAt", "updatedAt"]
+    },
+    "LogProgres": {
+      "title": "LogProgres",
+      "description": "Riwayat pembaruan progres pada satu pekerjaan.",
+      "type": "object",
+      "properties": {
+        "catatan": { "type": "string", "maxLength": 600 },
+        "progres": { "type": "number" },
+        "status": { "type": "string", "enum": ["belum_mulai", "berjalan", "review", "selesai", "tertunda"] },
+        "authorUid": { "type": "string", "maxLength": 128 },
+        "authorNama": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["catatan", "progres", "status", "authorUid", "authorNama", "createdAt"]
+    },
+    "AgencySettings": {
+      "title": "AgencySettings",
+      "description": "Pengaturan kop surat instansi dan penanda tangan laporan PDF/cetak.",
+      "type": "object",
+      "properties": {
+        "workspaceId": { "type": "string", "enum": ["perumahan"] },
+        "namaInstansiInduk": { "type": "string", "maxLength": 160 },
+        "namaDinas": { "type": "string", "maxLength": 200 },
+        "namaTim": { "type": "string", "maxLength": 160 },
+        "alamat": { "type": "string", "maxLength": 260 },
+        "teleponEmail": { "type": "string", "maxLength": 160 },
+        "kota": { "type": "string", "maxLength": 80 },
+        "namaKepalaTim": { "type": "string", "maxLength": 150 },
+        "nipKepalaTim": { "type": "string", "maxLength": 40 },
+        "jabatanKepalaTim": { "type": "string", "maxLength": 150 },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["workspaceId", "namaInstansiInduk", "namaDinas", "namaTim", "alamat", "teleponEmail", "kota", "namaKepalaTim", "nipKepalaTim", "jabatanKepalaTim", "updatedBy", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Daftar UID Kepala Tim (Admin) tambahan."
+    },
+    "/authorized_users/{uid}": {
+      "schema": { "$ref": "#/entities/AuthorizedUser" },
+      "description": "Daftar UID anggota tim yang telah disetujui mengakses aplikasi."
+    },
+    "/access_requests/{uid}": {
+      "schema": { "$ref": "#/entities/AccessRequest" },
+      "description": "Permintaan akses dari anggota tim baru (PII diisolasi untuk pemilik & admin)."
+    },
+    "/team_members/{memberId}": {
+      "schema": { "$ref": "#/entities/TeamMember" },
+      "description": "Master data anggota tim (tanpa PII sensitif)."
+    },
+    "/team_members/{memberId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/TeamMemberPrivate" },
+      "description": "Subkoleksi PII anggota tim (NIP, email, telepon)."
+    },
+    "/urusan/{urusanId}": {
+      "schema": { "$ref": "#/entities/MasterUrusan" },
+      "description": "Master data urusan / tugas & fungsi tim pengelolaan perumahan."
+    },
+    "/klasifikasi_berkas/{klasifikasiId}": {
+      "schema": { "$ref": "#/entities/MasterBerkas" },
+      "description": "Master klasifikasi berkas dan item kelengkapan surat."
+    },
+    "/surat/{suratId}": {
+      "schema": { "$ref": "#/entities/SuratBerkas" },
+      "description": "Administrasi surat masuk dan surat keluar."
+    },
+    "/pekerjaan/{pekerjaanId}": {
+      "schema": { "$ref": "#/entities/Pekerjaan" },
+      "description": "Monitoring progres pekerjaan yang di-assign kepada tim."
+    },
+    "/pekerjaan/{pekerjaanId}/log_progres/{logId}": {
+      "schema": { "$ref": "#/entities/LogProgres" },
+      "description": "Riwayat pembaruan progres tiap pekerjaan."
+    },
+    "/agency_settings/{docId}": {
+      "schema": { "$ref": "#/entities/AgencySettings" },
+      "description": "Pengaturan kop surat instansi dan penanda tangan laporan."
+    }
+  }
+}

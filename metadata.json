@@ -1,0 +1,6 @@
+{
+  "name": "SIMPRUMA — Sistem Informasi Pengelolaan Perumahan",
+  "description": "Sistem informasi manajemen terpadu untuk tim pengelolaan perumahan: master data tim, klasifikasi berkas, master urusan, administrasi surat masuk & keluar, progres pekerjaan, serta laporan cetak dan PDF.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
